@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitor GPS de Ruta: Arroyo Cabral -> Santiago de Chile</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --panel-2: #182134;
+      --text: #eef2f7;
+      --muted: #9aa7bd;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #25324a;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 16px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      background: linear-gradient(135deg, #10192b, #16233b);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 14px;
+      align-items: center;
+    }
+    header h1 { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; }
+    header p { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .badge {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .badge.live { border-color: rgba(34, 197, 94, 0.45); color: #86efac; }
+    .badge.gps-on { border-color: rgba(56, 189, 248, 0.6); color: #7dd3fc; }
+    .badge.gps-warn { border-color: rgba(245, 158, 11, 0.6); color: #fcd34d; }
+    .badge.gps-err { border-color: rgba(239, 68, 68, 0.6); color: #fca5a5; }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--accent-2);
+      box-shadow: 0 0 8px var(--accent-2);
+    }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .tab-btn {
+      background: var(--panel);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn.active, .tab-btn:hover { background: var(--panel-2); color: var(--text); border-color: var(--accent); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+    .card h2 { font-size: 1.05rem; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+    .muted { color: var(--muted); font-size: 0.88rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+    button, select, input[type="text"], input[type="time"] {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.88rem;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    button.primary:hover { background: #0369a1; }
+    button.gps-btn { background: #15803d; border-color: #22c55e; color: #fff; }
+    button.gps-btn.active { background: #b91c1c; border-color: #ef4444; }
+    .progress-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .stat-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+    .stat-label { font-size: 0.78rem; color: var(--muted); margin-bottom: 2px; }
+    .stat-value { font-size: 1.25rem; font-weight: 700; color: var(--text); }
+    .stat-value.accent { color: var(--accent); }
+    .stat-value.ok { color: var(--accent-2); }
+    .stat-value.warn { color: var(--warn); }
+    .stat-sub { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+    .progress-bar-wrap { width: 100%; height: 12px; background: #0d1422; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); margin-bottom: 16px; }
+    .progress-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22c55e, #38bdf8); transition: width 0.35s ease; }
+    .alert-box { border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; border-left: 4px solid var(--accent); background: var(--panel-2); }
+    .alert-box.warn { border-left-color: var(--warn); background: rgba(245, 158, 11, 0.1); }
+    .alert-box.danger { border-left-color: var(--danger); background: rgba(239, 68, 68, 0.12); }
+    .alert-box.ok { border-left-color: var(--accent-2); background: rgba(34, 197, 94, 0.1); }
+    .zone-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+    .zone-card.current { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35); }
+    .zone-card.done { border-color: rgba(34, 197, 94, 0.4); opacity: 0.92; }
+    .zone-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .zone-title { font-weight: 700; font-size: 0.96rem; }
+    .zone-km { font-size: 0.78rem; color: var(--muted); }
+    .temp { font-size: 1.35rem; font-weight: 700; color: var(--accent); }
+    .tag { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; background: var(--panel-2); border: 1px solid var(--border); }
+    .tag.warn { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.45); color: #fcd34d; }
+    .tag.danger { background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+    .tag.ok { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.45); color: #86efac; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; background: var(--panel-2); }
+    tr.active-row { background: rgba(56, 189, 248, 0.12); }
+    tr.done-row { opacity: 0.78; }
+    .checklist-item { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid rgba(37, 50, 74, 0.6); font-size: 0.9rem; }
+    .checklist-item:last-child { border-bottom: none; }
+    .checklist-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+    .links-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    .links-list a { color: #7dd3fc; text-decoration: none; background: var(--panel-2); border: 1px solid var(--border); padding: 9px 12px; border-radius: 8px; font-size: 0.88rem; display: flex; justify-content: space-between; align-items: center; }
+    .links-list a:hover { border-color: var(--accent); background: #1e2b44; }
+    svg.route-map { width: 100%; height: 260px; background: #0d1422; border-radius: 10px; border: 1px solid var(--border); }
+    @keyframes pulse { 0% { r: 9; opacity: .9; } 100% { r: 20; opacity: 0; } }
+    .pulse { animation: pulse 1.8s ease-out infinite; }
+    #toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+      background: #0f172a; border: 1px solid var(--accent); color: var(--text);
+      padding: 10px 16px; border-radius: 10px; font-size: 0.88rem; z-index: 50;
+      opacity: 0; pointer-events: none; transition: opacity .25s ease; max-width: 90vw; text-align: center;
+    }
+    #toast.show { opacity: 1; }
+    @media (max-width: 640px) {
+      header h1 { font-size: 1.15rem; }
+      body { padding: 10px; }
+      th, td { padding: 8px 6px; font-size: 0.8rem; }
+    }
+    @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } .progress-bar-fill { transition: none; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Monitor GPS de Ruta: Arroyo Cabral -> Santiago de Chile</h1>
+        <p>Arroyo Cabral -> Rio Cuarto -> La Toma (por RP 1 / RN 148) -> San Luis -> Mendoza -> Uspallata -> Los Libertadores -> Los Andes -> Santiago</p>
+      </div>
+      <div class="badge-row">
+        <span class="badge live"><span class="dot"></span> Clima en vivo (5 min)</span>
+        <span class="badge" id="gpsStatusBadge">GPS: Inactivo</span>
+        <span class="badge" id="wakeBadge" hidden>Pantalla activa</span>
+        <span class="badge" id="lastUpdateBadge">Actualizando...</span>
+        <button class="gps-btn" id="btnToggleGps" type="button">Activar GPS en vivo</button>
+        <button class="primary" id="btnRefreshNow" type="button">Actualizar clima</button>
+        <button id="btnCopyShare" type="button">Copiar WhatsApp</button>
+      </div>
+    </header>
+
+    <nav class="tabs" aria-label="Secciones del monitor">
+      <button class="tab-btn active" data-tab="live" type="button">GPS / En Vivo / Progreso</button>
+      <button class="tab-btn" data-tab="pass" type="button">Paso Cristo Redentor y Rutas</button>
+      <button class="tab-btn" data-tab="checklist" type="button">Checklist y Consejos</button>
+      <button class="tab-btn" data-tab="map" type="button">Mapa de Ruta</button>
+    </nav>
+
+    <!-- TAB 1: GPS / EN VIVO / PROGRESO -->
+    <section id="tab-live" class="tab-panel active">
+      <div class="card" style="margin-bottom: 16px;">
+        <h2>Posicion GPS y Control de Avance</h2>
+        <p class="muted" id="gpsDetailText">Toca "Activar GPS en vivo" y acepta el permiso de ubicacion. Sin GPS, el avance se calcula con el reloj del telefono y la hora de salida.</p>
+        <div class="controls">
+          <label class="muted">Modo de seguimiento:
+            <select id="modeSelect">
+              <option value="real" selected>Reloj actual del dispositivo</option>
+              <option value="gps">GPS en tiempo real (si esta activo)</option>
+              <option value="sim">Simulacion hora a hora</option>
+            </select>
+          </label>
+          <label class="muted">Hora de salida:
+            <input type="time" id="departureTime" value="19:00" />
+          </label>
+          <button id="btnPrevHour" type="button">- 1 h</button>
+          <button id="btnNextHour" type="button">+ 1 h</button>
+          <span class="badge" id="simClockBadge">Hora evaluada: 19:00 h</span>
+        </div>
+      </div>
+
+      <div class="progress-summary">
+        <div class="stat-box">
+          <div class="stat-label">Tiempo recorrido (ya hicieron)</div>
+          <div class="stat-value ok" id="elapsedTimeVal">0 h 00 m</div>
+          <div class="stat-sub" id="paceVal"></div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Tiempo restante (les queda)</div>
+          <div class="stat-value accent" id="remainingTimeVal">13 h 12 m</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Km recorridos / restantes</div>
+          <div class="stat-value" id="kmProgressVal">0 / 915 km</div>
+          <div class="stat-sub" id="speedVal"></div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Llegada estimada a Santiago</div>
+          <div class="stat-value" id="etaSantiagoVal">08:12 h</div>
+        </div>
+      </div>
+      <div class="progress-bar-wrap" aria-label="Progreso total del viaje">
+        <div class="progress-bar-fill" id="progressBarFill"></div>
+      </div>
+
+      <div id="currentSegmentBanner" class="alert-box"></div>
+
+      <div class="grid-3" id="zonesWeatherGrid"></div>
+
+      <div class="card">
+        <h2>Cronograma Hora a Hora, Tiempo y Clima por Zona</h2>
+        <div style="overflow-x: auto;">
+          <table id="hourlyTable">
+            <thead>
+              <tr>
+                <th>Hora est.</th>
+                <th>Tramo / Zona</th>
+                <th>Km aprox.</th>
+                <th>Estado / Tiempo</th>
+                <th>Clima en vivo</th>
+                <th>Cadenas / Riesgo</th>
+                <th>Que hacer en este tramo</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PASO CRISTO REDENTOR Y RUTAS -->
+    <section id="tab-pass" class="tab-panel">
+      <div id="mountainAlertBox" class="alert-box warn"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Paso Cristo Redentor / Los Libertadores</h2>
+          <p class="muted" style="margin-bottom: 10px;">
+            El sistema calcula automaticamente nieve, hielo (&lt; 2 °C), viento y necesidad de cadenas desde el clima en vivo de <strong>Uspallata</strong> y <strong>Complejo Los Libertadores</strong>. Los cierres preventivos o habilitaciones oficiales deben verificarse en los partes oficiales antes de subir.
+          </p>
+          <div class="controls" style="margin-bottom: 12px;">
+            <label class="muted">Estado reportado:
+              <select id="manualPassStatus">
+                <option value="verificar" selected>Verificar parte oficial antes de subir</option>
+                <option value="abierto">Abierto con precaucion</option>
+                <option value="cadenas">Abierto - Portacion/uso de cadenas</option>
+                <option value="cerrado">Cerrado / Cierre preventivo</option>
+              </select>
+            </label>
+          </div>
+          <input type="text" id="manualPassNote" placeholder="Nota rapida (ej. Cierre preventivo tunel, demora...)" style="width: 100%; margin-bottom: 12px;" />
+          <p class="muted" id="manualPassSummary"></p>
+        </div>
+
+        <div class="card">
+          <h2>Canales Oficiales de Paso y Clima</h2>
+          <p class="muted">Consulta siempre el ultimo reporte antes de iniciar el ascenso:</p>
+          <div class="links-list">
+            <a href="https://www.argentina.gob.ar/seguridad/pasosinternacionales/detalle/ruta/29/Sistema-Cristo-Redentor" target="_blank" rel="noopener">
+              <span>Argentina: Sistema Cristo Redentor (Min. Seguridad)</span>
+              <span>Abrir -&gt;</span>
+            </a>
+            <a href="https://www.pasosfronterizos.gov.cl/complejos-fronterizos/valparaiso/paso-sistema-cristo-redentor/" target="_blank" rel="noopener">
+              <span>Chile: Complejo Los Libertadores (Pasos Fronterizos)</span>
+              <span>Abrir -&gt;</span>
+            </a>
+            <a href="https://traficoahora.cl/paso/los-libertadores" target="_blank" rel="noopener">
+              <span>Monitor de estado y transito Ruta 60-CH / RN 7</span>
+              <span>Abrir -&gt;</span>
+            </a>
+            <a href="https://www.meteored.cl/tiempo-en_Uspallata-America+Sur-Argentina-Mendoza--1-16859.html" target="_blank" rel="noopener">
+              <span>Pronostico detallado Uspallata</span>
+              <span>Abrir -&gt;</span>
+            </a>
+            <a href="https://www.clima.com/chile/region-de-valparaiso/complejo-los-libertadores" target="_blank" rel="noopener">
+              <span>Clima en Complejo Los Libertadores</span>
+              <span>Abrir -&gt;</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CHECKLIST Y CONSEJOS -->
+    <section id="tab-checklist" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Checklist Previo y de Ruta</h2>
+          <div id="checklistContainer"></div>
+        </div>
+        <div class="card">
+          <h2>Puntos Criticos de Conduccion y Frontera</h2>
+          <div class="checklist-item">
+            <div><strong>Desvio por La Toma (en lugar de Sampacho):</strong> Al salir de Rio Cuarto por la variante hacia Achiras / La Toma, extremar precaucion en tramos serranos/rurales de noche y fauna en calzada.</div>
+          </div>
+          <div class="checklist-item">
+            <div><strong>Combustible y servicios:</strong> No dejar bajar el tanque de la mitad antes de La Toma / San Luis y Uspallata; planificar cargas en estaciones con servicio continuo.</div>
+          </div>
+          <div class="checklist-item">
+            <div><strong>Alta montaña y cadenas:</strong> En curvas cerradas, nieve, escarcha o temperaturas bajo 0 °C / &lt; 2 °C, reducir marcha (usar cambio bajo al bajar), mantener distancia y colocar cadenas cuando corresponda.</div>
+          </div>
+          <div class="checklist-item">
+            <div><strong>Aduana y SAG Chile:</strong> Declarar alimentos frescos, frutas, verduras, lacteos, carnes, semillas o productos de origen animal/vegetal para evitar multas o decomisos.</div>
+          </div>
+          <div class="checklist-item">
+            <div><strong>Emergencias:</strong> Argentina: 911 (Policia / Emergencias) / 107 (SAME) / 103 (Defensa Civil). Chile: 131 (Ambulancia) / 132 (Bomberos) / 133 (Carabineros).</div>
+          </div>
+          <div class="checklist-item">
+            <div><strong>GPS en cordillera:</strong> El GPS funciona sin datos moviles, pero el clima no se actualiza sin señal. Dejen la pestaña abierta y la pantalla encendida; al recuperar señal el clima se refresca solo.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MAPA DE RUTA -->
+    <section id="tab-map" class="tab-panel">
+      <div class="card">
+        <h2>Esquema de Ruta: Arroyo Cabral -> Rio Cuarto -> La Toma -> Santiago</h2>
+        <p class="muted" style="margin-bottom: 12px;">El punto celeste (con pulso) es la posicion actual segun el GPS o la hora; la linea celeste es lo ya recorrido.</p>
+        <svg class="route-map" viewBox="0 0 920 260" role="img" aria-label="Mapa esquematico de ruta">
+          <polyline points="50,150 185,160 320,125 450,135 595,120 710,95 795,105 870,130"
+                    fill="none" stroke="#334155" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+          <polyline id="mapProgressLine" points="50,150 185,160"
+                    fill="none" stroke="#38bdf8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+          <g id="mapNodes"></g>
+          <g id="mapYou"></g>
+        </svg>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    /* ================= DATOS DE RUTA ================= */
+    const ZONES = [
+      { id: "cabral", name: "Arroyo Cabral", km: 0, offsetHours: 0, lat: -32.49, lon: -63.40, mapX: 50, mapY: 150, action: "Salida (19:00 h), revisar luces, presion de neumaticos, papeles del auto y DNI/pasaporte." },
+      { id: "riocuarto", name: "Rio Cuarto", km: 145, offsetHours: 1.8, lat: -33.13, lon: -64.35, mapX: 185, mapY: 160, action: "Tomar ruta hacia La Toma (evitando Sampacho). Atencion a banquinas y transito nocturno." },
+      { id: "latoma", name: "La Toma", km: 285, offsetHours: 3.6, lat: -33.05, lon: -65.62, mapX: 320, mapY: 125, action: "Cruce por La Toma hacia San Luis Capital. Control de combustible, descanso breve y atencion a animales en ruta." },
+      { id: "sanluis", name: "San Luis Capital", km: 365, offsetHours: 4.8, lat: -33.30, lon: -66.34, mapX: 450, mapY: 135, action: "Cargar combustible antes del tramo hacia Mendoza; hidratacion y pausa corta." },
+      { id: "mendoza", name: "Mendoza", km: 620, offsetHours: 8.0, lat: -32.89, lon: -68.83, mapX: 595, mapY: 120, action: "Chequear estado oficial del Paso Cristo Redentor / Los Libertadores y llenar tanque." },
+      { id: "uspallata", name: "Uspallata", km: 730, offsetHours: 9.6, lat: -32.59, lon: -69.34, mapX: 710, mapY: 95, action: "Zona de precordillera/alta montaña: revisar temperatura, viento, nieve y portacion de cadenas." },
+      { id: "libertadores", name: "Complejo Los Libertadores", km: 790, offsetHours: 11.0, lat: -32.83, lon: -70.10, mapX: 795, mapY: 105, action: "Tramite migratorio/aduanero y control SAG. Conducir con extrema precaucion en caracoles." },
+      { id: "santiago", name: "Los Andes -> Santiago", km: 915, offsetHours: 13.2, lat: -33.45, lon: -70.67, mapX: 870, mapY: 130, action: "Bajada hacia el valle central y llegada a Santiago de Chile." }
+    ];
+
+    /* Trazado aproximado de la ruta (puntos intermedios para ubicar el GPS entre ciudades).
+       Los puntos con "z" coinciden con las zonas de arriba. */
+    const ROUTE = [
+      { lat: -32.49, lon: -63.40, z: "cabral" },
+      { lat: -33.13, lon: -64.35, z: "riocuarto" },
+      { lat: -33.17, lon: -64.99 },                 // Achiras
+      { lat: -33.05, lon: -65.62, z: "latoma" },
+      { lat: -33.30, lon: -66.34, z: "sanluis" },
+      { lat: -33.46, lon: -67.55 },                 // La Paz (Mza)
+      { lat: -33.25, lon: -68.15 },                 // Santa Rosa
+      { lat: -33.15, lon: -68.49 },                 // Junin
+      { lat: -32.89, lon: -68.83, z: "mendoza" },
+      { lat: -32.96, lon: -69.20 },                 // Potrerillos
+      { lat: -32.59, lon: -69.34, z: "uspallata" },
+      { lat: -32.85, lon: -69.77 },                 // Punta de Vacas
+      { lat: -32.82, lon: -69.92 },                 // Puente del Inca
+      { lat: -32.83, lon: -70.10, z: "libertadores" },
+      { lat: -32.83, lon: -70.60 },                 // Los Andes
+      { lat: -33.20, lon: -70.67 },                 // Colina
+      { lat: -33.45, lon: -70.67, z: "santiago" }
+    ];
+
+    const TOTAL_KM = ZONES[ZONES.length - 1].km;
+    const TOTAL_HOURS = ZONES[ZONES.length - 1].offsetHours;
+    const OFF_ROUTE_KM = 25;
+    const WEATHER_EVERY_MS = 5 * 60 * 1000;
+
+    const CHECKLIST_ITEMS = [
+      "DNI o Pasaporte vigente de todos los ocupantes",
+      "Cedula verde / habilitacion del vehiculo, licencia de conducir y VTV / revision tecnica al dia",
+      "Seguro obligatorio con cobertura internacional / Mercosur vigente",
+      "Cadenas para nieve (recomendadas/exigidas en alta montaña segun condiciones)",
+      "Agua potable, abrigo extra, linterna, cargador de celular y efectivo/tarjetas",
+      "Declaracion jurada / revision de alimentos prohibidos para ingreso a Chile (SAG)"
+    ];
+
+    const state = {
+      weatherByZone: {},
+      lastUpdated: null,
+      simHourOffset: 0,
+      gpsWanted: false,
+      gpsWatchId: null,
+      gpsHigh: true,
+      gpsStartedAt: 0,
+      gps: null,          // ultimo fix procesado
+      lastFixRecv: 0,
+      gpsWx: null,        // clima en la posicion actual
+      gpsWxTs: 0,
+      gpsWxPos: null,
+      wake: null
+    };
+
+    /* ================= UTILIDADES ================= */
+    const $ = (id) => document.getElementById(id);
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+    function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+    function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* sin storage */ } }
+
+    function distanceKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function formatDuration(hoursFloat) {
+      const totalMins = Math.max(0, Math.round(hoursFloat * 60));
+      const h = Math.floor(totalMins / 60);
+      const m = String(totalMins % 60).padStart(2, "0");
+      return `${h} h ${m} m`;
+    }
+
+    function formatMinutesToHHMM(mins) {
+      const m = ((Math.round(mins) % 1440) + 1440) % 1440;
+      const h = String(Math.floor(m / 60)).padStart(2, "0");
+      const min = String(m % 60).padStart(2, "0");
+      return `${h}:${min} h`;
+    }
+
+    function toast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => t.classList.remove("show"), 3500);
+    }
+
+    async function copyText(txt) {
+      try {
+        await navigator.clipboard.writeText(txt);
+        return true;
+      } catch (e) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = txt;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand("copy");
+          ta.remove();
+          return ok;
+        } catch (e2) { return false; }
+      }
+    }
+
+    function weatherDesc(code) {
+      if (code === 0) return "Despejado";
+      if ([1, 2].includes(code)) return "Algo / Parcialmente nublado";
+      if (code === 3) return "Nublado";
+      if ([45, 48].includes(code)) return "Niebla / Neblina";
+      if ([51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code)) return "Lluvia / Chaparrones";
+      if ([71, 73, 75, 77, 85, 86].includes(code)) return "Nieve / Nevada";
+      if ([95, 96, 99].includes(code)) return "Tormenta electrica";
+      return "Variable";
+    }
+
+    function evaluateZoneRisk(w) {
+      if (!w) return { label: "Sin dato", level: "ok", chains: false };
+      const isSnow = (w.snowfall > 0) || [71, 73, 75, 77, 85, 86].includes(w.code);
+      const isIceRisk = w.temp <= 1.5;
+      const isHeavyWind = w.wind >= 45;
+      const isRainOrStorm = (w.rain > 0) || [51, 53, 55, 61, 63, 65, 80, 81, 82, 95, 96, 99].includes(w.code);
+
+      if (isSnow || (isIceRisk && (isRainOrStorm || isHeavyWind))) {
+        return { label: "Nieve / Hielo - Cadenas", level: "danger", chains: true };
+      }
+      if (isIceRisk || isHeavyWind) {
+        return { label: isIceRisk ? "Riesgo hielo (< 2 °C)" : "Viento fuerte", level: "warn", chains: isIceRisk };
+      }
+      if (isRainOrStorm || [45, 48].includes(w.code)) {
+        return { label: "Calzada humeda / Visibilidad", level: "warn", chains: false };
+      }
+      return { label: "Condiciones normales", level: "ok", chains: false };
+    }
+
+    /* ================= GEOMETRIA DE RUTA ================= */
+    (function buildRoute() {
+      let cum = 0;
+      ROUTE.forEach((p, i) => {
+        if (i > 0) cum += distanceKm(ROUTE[i - 1].lat, ROUTE[i - 1].lon, p.lat, p.lon);
+        p.cum = cum;
+      });
+      ZONES.forEach((z) => { z.cum = ROUTE.find((r) => r.z === z.id).cum; });
+    })();
+
+    /* Proyecta una posicion (lat/lon) sobre el trazado: distancia a la ruta y avance acumulado. */
+    function projectOnRoute(lat, lon) {
+      const k = Math.cos(lat * Math.PI / 180);
+      let best = null;
+      for (let i = 0; i < ROUTE.length - 1; i++) {
+        const a = ROUTE[i], b = ROUTE[i + 1];
+        const ax = (a.lon - lon) * 111.32 * k, ay = (a.lat - lat) * 110.57;
+        const bx = (b.lon - lon) * 111.32 * k, by = (b.lat - lat) * 110.57;
+        const dx = bx - ax, dy = by - ay;
+        const len2 = dx * dx + dy * dy;
+        let t = len2 ? (-(ax * dx + ay * dy)) / len2 : 0;
+        t = clamp(t, 0, 1);
+        const d = Math.hypot(ax + t * dx, ay + t * dy);
+        if (!best || d < best.off) best = { off: d, seg: i, t };
+      }
+      const a = ROUTE[best.seg], b = ROUTE[best.seg + 1];
+      best.cum = a.cum + best.t * (b.cum - a.cum);
+      return best;
+    }
+
+    /* Convierte un valor (distancia acumulada o horas del plan) en tramo, km y horas del plan. */
+    function locate(value, key) {
+      const last = ZONES.length - 1;
+      let i = 0;
+      for (let j = 0; j < last; j++) if (value >= ZONES[j][key]) i = j;
+      const a = ZONES[i], b = ZONES[Math.min(i + 1, last)];
+      const span = b[key] - a[key];
+      const f = span > 0 ? clamp((value - a[key]) / span, 0, 1) : 0;
+      let idx = i, frac = f;
+      if (i === last - 1 && f >= 0.999) { idx = last; frac = 0; }
+      const A = ZONES[idx], B = ZONES[Math.min(idx + 1, last)];
+      return {
+        idx, frac,
+        km: a.km + f * (b.km - a.km),
+        hours: a.offsetHours + f * (b.offsetHours - a.offsetHours),
+        a: A, b: B,
+        arrived: idx === last
+      };
+    }
+
+    /* ================= CLIMA ================= */
+    async function fetchWx(lat, lon) {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m,rain,snowfall&timezone=auto`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      const cur = data.current || {};
+      return {
+        temp: cur.temperature_2m,
+        code: cur.weather_code,
+        wind: cur.wind_speed_10m,
+        rain: cur.rain || 0,
+        snowfall: cur.snowfall || 0
+      };
+    }
+
+    async function fetchAllWeather() {
+      let okCount = 0;
+      await Promise.all(ZONES.map(async (z) => {
+        try {
+          state.weatherByZone[z.id] = await fetchWx(z.lat, z.lon);
+          okCount++;
+        } catch (err) {
+          state.weatherByZone[z.id] = state.weatherByZone[z.id] || null;
+        }
+      }));
+      if (state.gps) await fetchGpsWeather(true);
+      if (okCount > 0) state.lastUpdated = new Date();
+      else if (!state.lastUpdated) $("lastUpdateBadge").textContent = "Clima: sin conexion";
+      renderAll();
+    }
+
+    async function fetchGpsWeather(force) {
+      const g = state.gps;
+      if (!g) return;
+      const moved = state.gpsWxPos ? distanceKm(g.lat, g.lon, state.gpsWxPos.lat, state.gpsWxPos.lon) : Infinity;
+      if (!force && Date.now() - state.gpsWxTs < WEATHER_EVERY_MS && moved < 15) return;
+      state.gpsWxTs = Date.now();
+      state.gpsWxPos = { lat: g.lat, lon: g.lon };
+      try {
+        state.gpsWx = await fetchWx(g.lat.toFixed(3), g.lon.toFixed(3));
+        renderAll();
+      } catch (e) { /* sin conexion: se conserva el ultimo dato */ }
+    }
+
+    /* ================= GPS ================= */
+    function setGpsBadge(text, cls) {
+      const badge = $("gpsStatusBadge");
+      badge.textContent = text;
+      badge.classList.remove("gps-on", "gps-warn", "gps-err");
+      if (cls) badge.classList.add(cls);
+    }
+
+    function setGpsButton(active) {
+      const btn = $("btnToggleGps");
+      btn.textContent = active ? "Detener GPS" : "Activar GPS en vivo";
+      btn.classList.toggle("active", active);
+    }
+
+    async function requestWake() {
+      try {
+        if (!("wakeLock" in navigator) || !state.gpsWanted || state.wake) return;
+        state.wake = await navigator.wakeLock.request("screen");
+        $("wakeBadge").hidden = false;
+        state.wake.addEventListener("release", () => { state.wake = null; $("wakeBadge").hidden = true; });
+      } catch (e) { /* no disponible o bateria baja */ }
+    }
+
+    function releaseWake() {
+      try { if (state.wake) state.wake.release(); } catch (e) { /* nada */ }
+      state.wake = null;
+      $("wakeBadge").hidden = true;
+    }
+
+    function permissionHelp() {
+      const inFrame = (function () { try { return window.self !== window.top; } catch (e) { return true; } })();
+      let msg = "Permiso de ubicacion denegado. Activalo en el navegador: icono del candado / ajustes del sitio -> Ubicacion -> Permitir, y toca el boton otra vez. En el telefono tambien revisa que la Ubicacion (GPS) del sistema este encendida.";
+      msg += " Si abriste el link desde dentro de WhatsApp, Instagram u otra app, abrelo en Chrome o Safari (\"Abrir en el navegador\").";
+      if (inFrame) msg += " Ademas esta pagina esta dentro de un marco (iframe) que bloquea el GPS: abre el link directo en una pestaña propia.";
+      return msg;
+    }
+
+    function onGpsFix(pos) {
+      const c = pos.coords;
+      if (!(c.accuracy <= 20000)) {
+        setGpsBadge("GPS: señal debil", "gps-warn");
+        return;
+      }
+      const now = Date.now();
+      const proj = projectOnRoute(c.latitude, c.longitude);
+      const loc = locate(proj.cum, "cum");
+
+      let speedKmh = null;
+      if (typeof c.speed === "number" && isFinite(c.speed)) {
+        speedKmh = c.speed * 3.6;
+      } else if (state.gps && now - state.gps.recv > 3000) {
+        const d = distanceKm(state.gps.lat, state.gps.lon, c.latitude, c.longitude);
+        speedKmh = d / ((now - state.gps.recv) / 3600000);
+        if (!isFinite(speedKmh) || speedKmh > 250) speedKmh = null;
+      }
+      if (speedKmh === null && state.gps) speedKmh = state.gps.speedKmh;
+
+      state.gps = {
+        lat: c.latitude, lon: c.longitude, acc: c.accuracy,
+        ts: pos.timestamp || now, recv: now,
+        proj, loc, off: proj.off, speedKmh
+      };
+      state.lastFixRecv = now;
+      state.gpsHigh = state.gpsHigh; // se mantiene el modo actual
+      setGpsBadge(`GPS: Activo (${loc.a.name})`, "gps-on");
+      setGpsButton(true);
+      fetchGpsWeather(false);
+      renderAll();
+    }
+
+    function onGpsError(err) {
+      if (err.code === err.PERMISSION_DENIED) {
+        stopGps();
+        setGpsBadge("GPS: Permiso denegado", "gps-err");
+        $("gpsDetailText").textContent = permissionHelp();
+        return;
+      }
+      if (state.gpsHigh) {
+        // Reintento con ubicacion por red/antenas (mas lenta pero funciona bajo techo o con señal debil)
+        state.gpsHigh = false;
+        setGpsBadge("GPS: Reintentando (red/torres)...", "gps-warn");
+        beginWatch();
+        return;
+      }
+      setGpsBadge("GPS: Sin señal (reintentando)", "gps-warn");
+    }
+
+    function beginWatch() {
+      if (!navigator.geolocation) return;
+      if (state.gpsWatchId !== null) {
+        try { navigator.geolocation.clearWatch(state.gpsWatchId); } catch (e) { /* nada */ }
+      }
+      state.gpsWatchId = navigator.geolocation.watchPosition(
+        onGpsFix,
+        onGpsError,
+        state.gpsHigh
+          ? { enableHighAccuracy: true, maximumAge: 3000, timeout: 25000 }
+          : { enableHighAccuracy: false, maximumAge: 30000, timeout: 30000 }
+      );
+    }
+
+    function startGps() {
+      if (!navigator.geolocation) {
+        setGpsBadge("GPS: No soportado", "gps-err");
+        $("gpsDetailText").textContent = "Este navegador no soporta geolocalizacion. Prueba con Chrome o Safari actualizados.";
+        return;
+      }
+      if (!window.isSecureContext && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
+        setGpsBadge("GPS: Requiere HTTPS", "gps-err");
+        $("gpsDetailText").textContent = "El navegador bloquea el GPS si la pagina no se sirve por HTTPS (por ejemplo desde file:// o http://). Subela a Netlify, GitHub Pages o similar y abre el link https://.";
+        return;
+      }
+      state.gpsWanted = true;
+      state.gpsHigh = true;
+      state.gpsStartedAt = Date.now();
+      lsSet("viaje_gps_on", "1");
+      setGpsButton(true);
+      setGpsBadge("GPS: Buscando...", "gps-warn");
+      $("modeSelect").value = "gps";
+      $("gpsDetailText").textContent = "Buscando tu posicion. Si el navegador pregunta, toca \"Permitir\" en Ubicacion.";
+      // Pedido inmediato dentro del gesto del usuario para que aparezca el permiso y llegue un primer fix rapido
+      navigator.geolocation.getCurrentPosition(onGpsFix, () => {}, { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 });
+      beginWatch();
+      requestWake();
+      renderAll();
+    }
+
+    function stopGps() {
+      if (state.gpsWatchId !== null) {
+        try { navigator.geolocation.clearWatch(state.gpsWatchId); } catch (e) { /* nada */ }
+      }
+      state.gpsWatchId = null;
+      state.gpsWanted = false;
+      state.gps = null;
+      state.gpsWx = null;
+      lsSet("viaje_gps_on", "0");
+      releaseWake();
+      setGpsButton(false);
+      setGpsBadge("GPS: Inactivo", null);
+      if ($("modeSelect").value === "gps") $("modeSelect").value = "real";
+      $("gpsDetailText").textContent = "GPS detenido. El avance se calcula con el reloj del dispositivo; puedes volver a activar el GPS cuando quieras.";
+      renderAll();
+    }
+
+    function toggleGps() {
+      if (state.gpsWanted) stopGps(); else startGps();
+    }
+
+    /* Vigilante: si el navegador "duerme" el GPS (pantalla apagada, cambio de app), lo reinicia. */
+    function gpsWatchdog() {
+      if (!state.gpsWanted) return;
+      const ref = state.lastFixRecv || state.gpsStartedAt;
+      if (Date.now() - ref > 90000) {
+        state.gpsHigh = true;
+        beginWatch();
+        setGpsBadge(state.lastFixRecv ? "GPS: Sin señal (reintentando)" : "GPS: Buscando...", "gps-warn");
+      }
+    }
+
+    function updateGpsText() {
+      if (!state.gpsWanted) return;
+      const g = state.gps;
+      if (!g) {
+        const s = Math.round((Date.now() - state.gpsStartedAt) / 1000);
+        $("gpsDetailText").textContent = `Buscando señal GPS... (${s} s). Si estas bajo techo, sal a cielo abierto. Si no aparece el permiso, revisa la configuracion de Ubicacion del navegador.`;
+        return;
+      }
+      const age = Math.max(0, Math.round((Date.now() - g.recv) / 1000));
+      const ageTxt = age < 5 ? "ahora" : (age < 120 ? `hace ${age} s` : `hace ${Math.round(age / 60)} min`);
+      const spd = g.speedKmh !== null && g.speedKmh !== undefined ? ` · Velocidad: ${Math.round(g.speedKmh)} km/h` : "";
+      const off = g.off > OFF_ROUTE_KM ? ` · Fuera de ruta: ${Math.round(g.off)} km del trazado` : "";
+      $("gpsDetailText").textContent =
+        `Ubicacion GPS: ${g.lat.toFixed(4)}, ${g.lon.toFixed(4)} · Tramo: ${g.loc.a.name}${g.loc.arrived ? "" : " -> " + g.loc.b.name} · Precision: ±${Math.round(g.acc)} m${spd} · Ultima lectura: ${ageTxt}${off}`;
+      if (age > 60 && $("gpsStatusBadge").classList.contains("gps-on")) setGpsBadge("GPS: Sin lecturas recientes", "gps-warn");
+    }
+
+    /* ================= PROGRESO ================= */
+    function departureMins() {
+      const v = ($("departureTime").value || "19:00").split(":").map(Number);
+      return (v[0] || 0) * 60 + (v[1] || 0);
+    }
+
+    function nowMins() {
+      const n = new Date();
+      return n.getHours() * 60 + n.getMinutes() + n.getSeconds() / 60;
+    }
+
+    /* Horas transcurridas desde la salida segun el reloj (con vuelta de medianoche). */
+    function clockHoursSince(evalMins) {
+      let diff = (evalMins - departureMins()) / 60;
+      if (diff < -4) {
+        diff += 24;
+        if (diff - TOTAL_HOURS > 4) diff = 0;   // todavia no salieron
+      }
+      return diff;
+    }
+
+    function computeProgress() {
+      const mode = $("modeSelect").value;
+      const dep = departureMins();
+      const useGps = mode === "gps" && state.gps;
+      let evalMins, loc, source, clockH = null;
+
+      if (useGps) {
+        evalMins = nowMins();
+        loc = state.gps.loc;
+        source = "GPS";
+        clockH = clockHoursSince(evalMins);
+        if (!(clockH >= 0 && clockH <= TOTAL_HOURS + 4)) clockH = null;
+      } else {
+        evalMins = mode === "sim"
+          ? (dep + state.simHourOffset * 60 + 1440 * 10) % 1440
+          : nowMins();
+        const h = clamp(clockHoursSince(evalMins), 0, TOTAL_HOURS);
+        loc = locate(h, "offsetHours");
+        source = mode === "sim" ? "Simulacion" : (mode === "gps" ? "Reloj (sin fix GPS)" : "Reloj");
+      }
+
+      const elapsed = useGps && clockH !== null ? Math.min(clockH, TOTAL_HOURS + 4) : loc.hours;
+      const remaining = Math.max(0, TOTAL_HOURS - loc.hours);
+      const eta = useGps ? evalMins + remaining * 60 : dep + TOTAL_HOURS * 60;
+      const delay = useGps && clockH !== null ? clockH - loc.hours : null; // + = atrasados
+      return { mode, useGps, source, evalMins, loc, elapsed, remaining, eta, delay, dep };
+    }
+
+    /* ================= RENDER ================= */
+    function renderAll() {
+      const lastEl = $("lastUpdateBadge");
+      if (state.lastUpdated) {
+        lastEl.textContent = "Clima: " + state.lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      }
+
+      const P = computeProgress();
+      const L = P.loc;
+      const activeIdx = L.idx;
+      const curZone = L.a;
+      $("simClockBadge").textContent = "Hora evaluada: " + formatMinutesToHHMM(P.evalMins);
+
+      const kmDone = Math.round(L.km);
+      const kmLeft = Math.max(0, TOTAL_KM - kmDone);
+      const pct = clamp(Math.round((L.km / TOTAL_KM) * 100), 0, 100);
+
+      $("elapsedTimeVal").textContent = formatDuration(P.elapsed);
+      $("remainingTimeVal").textContent = formatDuration(P.remaining);
+      $("kmProgressVal").textContent = `${kmDone} / ${TOTAL_KM} km (${kmLeft} rest.)`;
+      $("etaSantiagoVal").textContent = formatMinutesToHHMM(P.eta);
+      $("progressBarFill").style.width = `${pct}%`;
+
+      const paceEl = $("paceVal");
+      if (P.delay !== null) {
+        const mins = Math.round(Math.abs(P.delay) * 60);
+        if (mins < 5) paceEl.textContent = "En hora con el plan";
+        else paceEl.textContent = P.delay > 0 ? `${formatDuration(P.delay)} de atraso vs plan` : `${formatDuration(-P.delay)} de adelanto vs plan`;
+      } else {
+        paceEl.textContent = P.useGps ? "" : "Segun plan horario";
+      }
+      const spd = state.gps && state.gps.speedKmh !== null && state.gps.speedKmh !== undefined ? Math.round(state.gps.speedKmh) + " km/h ahora" : "";
+      $("speedVal").textContent = P.useGps ? spd : "";
+
+      /* Clima del tramo actual */
+      const gpsW = P.useGps ? state.gpsWx : null;
+      const curW = gpsW || state.weatherByZone[curZone.id];
+      const curRisk = evaluateZoneRisk(curW);
+      const offRoute = P.useGps && state.gps.off > OFF_ROUTE_KM;
+
+      const banner = $("currentSegmentBanner");
+      banner.className = "alert-box " + (offRoute ? "warn" : curRisk.level);
+      let segTxt, nextTxt;
+      if (L.arrived) {
+        segTxt = `Llegaron a ${curZone.name}`;
+        nextTxt = "Viaje completado.";
+      } else {
+        segTxt = `Tramo activo (${P.source}): ${curZone.name} -> ${L.b.name}`;
+        const kmToNext = Math.max(0, L.b.km - L.km);
+        const hToNext = Math.max(0, L.b.offsetHours - L.hours);
+        nextTxt = `Proximo punto: <strong>${L.b.name}</strong> en ${Math.round(kmToNext)} km (~${formatDuration(hToNext)}).`;
+      }
+      banner.innerHTML = `
+        <strong>${segTxt}</strong> (Km ~${kmDone} · ${pct}% del viaje)<br/>
+        <span>Tiempo ya recorrido: <strong>${formatDuration(P.elapsed)}</strong> · Les queda: <strong>${formatDuration(P.remaining)}</strong> (${kmLeft} km)</span><br/>
+        <span>${nextTxt}</span><br/>
+        <span>Clima ${gpsW ? "en tu posicion" : "en " + curZone.name}: ${curW ? `${curW.temp} °C · ${weatherDesc(curW.code)} · Viento ${curW.wind} km/h` : "Cargando clima..."} — <strong>${curRisk.label}</strong></span><br/>
+        ${offRoute ? `<span><strong>Atencion:</strong> estas a ${Math.round(state.gps.off)} km del trazado previsto; el avance se estima con el punto de ruta mas cercano.</span><br/>` : ""}
+        <span class="muted">${(L.arrived ? curZone : L.b).action}</span>
+      `;
+
+      /* Tarjetas por zona */
+      const etaOf = (z, idx) => {
+        if (P.useGps && idx > activeIdx) return P.evalMins + (z.offsetHours - L.hours) * 60;
+        return P.dep + z.offsetHours * 60;
+      };
+      $("zonesWeatherGrid").innerHTML = ZONES.map((z, idx) => {
+        const w = state.weatherByZone[z.id];
+        const risk = evaluateZoneRisk(w);
+        const isDone = idx < activeIdx;
+        const isCur = idx === activeIdx;
+        let timeLabel;
+        if (isDone) timeLabel = `Hecho (~${formatDuration(z.offsetHours)})`;
+        else if (isCur) timeLabel = L.arrived ? "Destino alcanzado" : `Saliendo de aqui · Quedan ${formatDuration(P.remaining)}`;
+        else timeLabel = `En ~${formatDuration(z.offsetHours - L.hours)} (Quedan ${formatDuration(TOTAL_HOURS - z.offsetHours)})`;
+        return `
+          <div class="zone-card ${isCur ? "current" : (isDone ? "done" : "")}">
+            <div class="zone-top">
+              <div>
+                <div class="zone-title">${idx + 1}. ${z.name}</div>
+                <div class="zone-km">Km ${z.km} · Paso est.: ${formatMinutesToHHMM(etaOf(z, idx))}</div>
+              </div>
+              <div class="temp">${w && w.temp !== undefined ? w.temp + " °C" : "--"}</div>
+            </div>
+            <div class="muted">${timeLabel}</div>
+            <div class="muted">${w ? `${weatherDesc(w.code)} · Viento ${w.wind} km/h` : "Obteniendo datos..."}</div>
+            <div><span class="tag ${risk.level}">${risk.label}</span></div>
+          </div>
+        `;
+      }).join("");
+
+      /* Tabla horaria */
+      $("hourlyTable").querySelector("tbody").innerHTML = ZONES.map((z, idx) => {
+        const w = state.weatherByZone[z.id];
+        const risk = evaluateZoneRisk(w);
+        const isDone = idx < activeIdx;
+        const isCur = idx === activeIdx;
+        const estadoTxt = isDone
+          ? `<span class="tag ok">Recorrido (${formatDuration(z.offsetHours)})</span>`
+          : isCur
+          ? `<span class="tag warn">${L.arrived ? "Llegada" : "Ultimo punto pasado"}</span>`
+          : `Faltan ${formatDuration(Math.max(0, z.offsetHours - L.hours))}`;
+        return `
+          <tr class="${isCur ? "active-row" : (isDone ? "done-row" : "")}">
+            <td><strong>${formatMinutesToHHMM(etaOf(z, idx))}</strong></td>
+            <td>${z.name}</td>
+            <td>${z.km} km</td>
+            <td>${estadoTxt}</td>
+            <td>${w && w.temp !== undefined ? `${w.temp} °C (${weatherDesc(w.code)})` : "Cargando..."}</td>
+            <td><span class="tag ${risk.level}">${risk.label}</span></td>
+            <td>${z.action}</td>
+          </tr>
+        `;
+      }).join("");
+
+      /* Cordillera */
+      const uspW = state.weatherByZone["uspallata"];
+      const libW = state.weatherByZone["libertadores"];
+      const uspRisk = evaluateZoneRisk(uspW);
+      const libRisk = evaluateZoneRisk(libW);
+      const needsChains = uspRisk.chains || libRisk.chains;
+      const mountainBox = $("mountainAlertBox");
+      mountainBox.className = "alert-box " + (needsChains ? "danger" : (uspRisk.level === "warn" || libRisk.level === "warn" ? "warn" : "ok"));
+      mountainBox.innerHTML = `
+        <strong>Diagnostico Meteorologico de Cordillera (Uspallata / Los Libertadores):</strong><br/>
+        Uspallata: ${uspW ? `${uspW.temp} °C, ${weatherDesc(uspW.code)}, viento ${uspW.wind} km/h (${uspRisk.label})` : "Consultando..."}<br/>
+        Los Libertadores: ${libW ? `${libW.temp} °C, ${weatherDesc(libW.code)}, viento ${libW.wind} km/h (${libRisk.label})` : "Consultando..."}<br/>
+        <strong>Cadenas:</strong> ${needsChains ? "ALERTA: Condiciones de nieve o frio extremo/hielo detectadas. Llevar y colocar cadenas segun indicacion vial." : "Llevar cadenas por exigencia/precaucion en alta montaña y confirmar en canales oficiales si hay cierre preventivo o habilitacion."}
+      `;
+
+      updateManualPassSummary();
+      renderMap(L);
+      updateGpsText();
+    }
+
+    function updateManualPassSummary() {
+      const sel = $("manualPassStatus").value;
+      const note = $("manualPassNote").value.trim();
+      const labels = {
+        verificar: "Pendiente de confirmar en parte oficial antes de subir.",
+        abierto: "Reportado abierto con precaucion.",
+        cadenas: "Reportado abierto con portacion o uso de cadenas.",
+        cerrado: "Reportado cerrado / cierre preventivo."
+      };
+      $("manualPassSummary").textContent = "Estado registrado: " + labels[sel] + (note ? " — Nota: " + note : "");
+    }
+
+    function renderChecklist() {
+      let saved = {};
+      try { saved = JSON.parse(lsGet("viaje_santiago_check_v1") || "{}"); } catch (e) { saved = {}; }
+      const container = $("checklistContainer");
+      container.innerHTML = CHECKLIST_ITEMS.map((txt, i) => `
+        <label class="checklist-item">
+          <input type="checkbox" data-idx="${i}" ${saved[i] ? "checked" : ""} />
+          <span>${txt}</span>
+        </label>
+      `).join("");
+      container.querySelectorAll("input[type='checkbox']").forEach((cb) => {
+        cb.addEventListener("change", () => {
+          saved[cb.dataset.idx] = cb.checked;
+          lsSet("viaje_santiago_check_v1", JSON.stringify(saved));
+        });
+      });
+    }
+
+    function renderMap(L) {
+      const progressLine = $("mapProgressLine");
+      const youX = L.a.mapX + L.frac * (L.b.mapX - L.a.mapX);
+      const youY = L.a.mapY + L.frac * (L.b.mapY - L.a.mapY);
+      const pts = ZONES.slice(0, L.idx + 1).map((z) => `${z.mapX},${z.mapY}`);
+      pts.push(`${youX.toFixed(1)},${youY.toFixed(1)}`);
+      progressLine.setAttribute("points", pts.join(" "));
+
+      $("mapNodes").innerHTML = ZONES.map((z, idx) => `
+        <circle cx="${z.mapX}" cy="${z.mapY}" r="5" fill="${idx <= L.idx ? "#22c55e" : "#64748b"}" stroke="#0b0f17" stroke-width="2" />
+        <text x="${z.mapX}" y="${z.mapY - 14}" text-anchor="middle" fill="#cbd5e1" font-size="11">${z.name}</text>
+      `).join("");
+
+      $("mapYou").innerHTML = `
+        <circle class="pulse" cx="${youX}" cy="${youY}" r="9" fill="none" stroke="#38bdf8" stroke-width="2" />
+        <circle cx="${youX}" cy="${youY}" r="8" fill="#38bdf8" stroke="#ffffff" stroke-width="2.5" />
+      `;
+    }
+
+    /* ================= EVENTOS ================= */
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        $("tab-" + btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    $("btnToggleGps").addEventListener("click", toggleGps);
+    $("btnRefreshNow").addEventListener("click", () => { fetchAllWeather(); toast("Actualizando clima..."); });
+    $("departureTime").addEventListener("change", () => { state.simHourOffset = 0; lsSet("viaje_dep", $("departureTime").value); renderAll(); });
+    $("modeSelect").addEventListener("change", renderAll);
+    $("btnPrevHour").addEventListener("click", () => { $("modeSelect").value = "sim"; state.simHourOffset -= 1; renderAll(); });
+    $("btnNextHour").addEventListener("click", () => { $("modeSelect").value = "sim"; state.simHourOffset += 1; renderAll(); });
+    $("manualPassStatus").addEventListener("change", updateManualPassSummary);
+    $("manualPassNote").addEventListener("input", updateManualPassSummary);
+
+    $("btnCopyShare").addEventListener("click", async () => {
+      const P = computeProgress();
+      const w = (P.useGps && state.gpsWx) || state.weatherByZone[P.loc.a.id];
+      const r = evaluateZoneRisk(w);
+      const g = P.useGps ? state.gps : null;
+      const txt = `Monitor Arroyo Cabral -> Santiago (${formatMinutesToHHMM(P.evalMins)})
+Tramo: ${P.loc.a.name}${P.loc.arrived ? "" : " -> " + P.loc.b.name} (Km ~${Math.round(P.loc.km)} de ${TOTAL_KM})
+Recorrido: ${formatDuration(P.elapsed)} | Restante: ${formatDuration(P.remaining)} | Llegada est.: ${formatMinutesToHHMM(P.eta)}
+Clima: ${w ? `${w.temp} °C, ${weatherDesc(w.code)}, viento ${w.wind} km/h` : "N/D"}
+Estado/Cadenas: ${r.label}${g ? `
+Ubicacion actual: https://www.google.com/maps?q=${g.lat.toFixed(5)},${g.lon.toFixed(5)}` : ""}
+Paso Cristo Redentor: https://www.pasosfronterizos.gov.cl/complejos-fronterizos/valparaiso/paso-sistema-cristo-redentor/`;
+      const ok = await copyText(txt);
+      toast(ok ? "Resumen copiado: pegalo en WhatsApp." : "No se pudo copiar automaticamente.");
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      if (state.gpsWanted) {
+        state.gpsHigh = true;
+        beginWatch();
+        requestWake();
+      }
+      if (!state.lastUpdated || Date.now() - state.lastUpdated.getTime() > 2 * 60 * 1000) fetchAllWeather();
+      renderAll();
+    });
+
+    /* ================= ARRANQUE ================= */
+    (function init() {
+      const dep = lsGet("viaje_dep");
+      if (dep && /^\d{2}:\d{2}$/.test(dep)) $("departureTime").value = dep;
+      renderChecklist();
+      renderAll();
+      fetchAllWeather();
+      setInterval(fetchAllWeather, WEATHER_EVERY_MS);
+      setInterval(() => { if ($("modeSelect").value !== "sim") renderAll(); }, 15000);
+      setInterval(updateGpsText, 1000);
+      setInterval(gpsWatchdog, 20000);
+
+      // Si el permiso ya fue concedido antes y el GPS estaba activo, se reanuda solo
+      try {
+        if (lsGet("viaje_gps_on") === "1" && navigator.permissions && navigator.permissions.query) {
+          navigator.permissions.query({ name: "geolocation" }).then((p) => {
+            if (p.state === "granted") startGps();
+          }).catch(() => {});
+        }
+      } catch (e) { /* nada */ }
+    })();
+  </script>
+</body>
+</html>
